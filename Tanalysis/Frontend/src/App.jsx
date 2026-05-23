@@ -6,8 +6,8 @@ import TradeEntry from './pages/TradeEntry';
 import './App.css';
 
 function ProtectedRoute({ children }) {
-  const token = useSelector(state => state.auth.token);
-  return token ? children : <Navigate to="/login" />;
+  const user = useSelector(state => state.auth.user);
+  return user ? children : <Navigate to="/login" />;
 }
 
 export default function App() {
