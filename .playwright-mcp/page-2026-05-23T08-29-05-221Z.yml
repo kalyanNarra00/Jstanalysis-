@@ -1,0 +1,8 @@
+- generic [ref=e27]:
+  - heading "Sign In" [level=2] [ref=e29]
+  - generic [ref=e30]:
+    - generic [ref=e31]:
+      - textbox "Email address" [ref=e32]
+      - textbox "Password" [ref=e33]
+    - button "Sign In" [ref=e34]
+    - button "Don't have an account? Sign Up" [ref=e35]

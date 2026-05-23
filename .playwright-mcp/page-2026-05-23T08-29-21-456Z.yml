@@ -1,0 +1,9 @@
+- generic [ref=e3]:
+  - generic [ref=e5]:
+    - heading "TradeQut" [level=1] [ref=e6]
+    - generic [ref=e7]:
+      - generic [ref=e8]: frontendtest123@example.com
+      - button "Logout" [ref=e9]
+  - generic [ref=e10]:
+    - heading "Dashboard" [level=2] [ref=e11]
+    - paragraph [ref=e12]: Welcome to TradeQut. Select a feature from the navigation to begin.

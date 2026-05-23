@@ -1,0 +1,8 @@
+- generic [ref=e4]:
+  - heading "Create Account" [level=2] [ref=e13]
+  - generic [ref=e7]:
+    - generic [ref=e8]:
+      - textbox "Email address" [active] [ref=e9]: frontendtest'$(date +%s)'@example.c
+      - textbox "Password" [ref=e10]
+    - button "Sign Up" [ref=e14]
+    - button "Already have an account? Sign In" [ref=e15]
