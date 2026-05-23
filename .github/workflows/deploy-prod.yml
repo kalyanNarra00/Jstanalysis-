@@ -1,0 +1,112 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type "DEPLOY_PROD" to confirm'
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify Confirmation
+        run: |
+          if [ "${{ github.event.inputs.confirmation }}" != "DEPLOY_PROD" ]; then
+            echo "❌ Production deployment cancelled - incorrect confirmation text"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v3
+
+      - name: Use Node.js 18
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18.x
+
+      - name: Build Backend
+        run: |
+          cd Backend
+          npm install
+
+      - name: Build Frontend
+        run: |
+          cd Frontend
+          npm install
+          npm run build
+
+      - name: Backup Production Database
+        env:
+          PROD_DB_CONNECTION: ${{ secrets.PROD_DB_CONNECTION }}
+          SSH_KEY: ${{ secrets.AWS_PROD_SSH_KEY }}
+          PROD_HOST: ${{ secrets.AWS_PROD_HOST }}
+          PROD_USER: ${{ secrets.AWS_PROD_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $PROD_HOST >> ~/.ssh/known_hosts 2>/dev/null
+
+          BACKUP_FILE="tradequt-prod-backup-$(date +%Y%m%d-%H%M%S).bak"
+          ssh -i ~/.ssh/id_rsa $PROD_USER@$PROD_HOST "sqlcmd -S $PROD_HOST -d TanalysisDB_Prod -Q 'BACKUP DATABASE [TanalysisDB_Prod] TO DISK = '\''/backups/$BACKUP_FILE'\'';' || true"
+
+      - name: Deploy to Production EC2
+        env:
+          SSH_KEY: ${{ secrets.AWS_PROD_SSH_KEY }}
+          PROD_HOST: ${{ secrets.AWS_PROD_HOST }}
+          PROD_USER: ${{ secrets.AWS_PROD_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $PROD_HOST >> ~/.ssh/known_hosts 2>/dev/null
+
+          ssh -i ~/.ssh/id_rsa $PROD_USER@$PROD_HOST "pm2 stop tradequt-backend tradequt-frontend || true"
+          scp -i ~/.ssh/id_rsa -r Backend/src $PROD_USER@$PROD_HOST:/app/backend/
+          scp -i ~/.ssh/id_rsa Backend/package.json $PROD_USER@$PROD_HOST:/app/backend/
+          scp -i ~/.ssh/id_rsa -r Frontend/dist/* $PROD_USER@$PROD_HOST:/app/frontend/dist/
+          ssh -i ~/.ssh/id_rsa $PROD_USER@$PROD_HOST "cd /app/backend && npm install && pm2 start src/Server.js --name tradequt-backend"
+
+          sleep 5
+          curl -f http://$PROD_HOST:5000/api/health || exit 1
+
+      - name: Run Production Migrations
+        env:
+          PROD_DB_CONNECTION: ${{ secrets.PROD_DB_CONNECTION }}
+          SSH_KEY: ${{ secrets.AWS_PROD_SSH_KEY }}
+          PROD_HOST: ${{ secrets.AWS_PROD_HOST }}
+          PROD_USER: ${{ secrets.AWS_PROD_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $PROD_HOST >> ~/.ssh/known_hosts 2>/dev/null
+
+          scp -i ~/.ssh/id_rsa Backend/scripts/run-migrations.js $PROD_USER@$PROD_HOST:/app/backend/scripts/
+          ssh -i ~/.ssh/id_rsa $PROD_USER@$PROD_HOST "cd /app/backend && node scripts/run-migrations.js"
+
+      - name: Notify on Success
+        if: success()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '🚀 Production deployment successful - Version ' + context.sha.substring(0, 7)
+            })
+
+      - name: Notify on Failure
+        if: failure()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: '❌ Production deployment FAILED - Please investigate immediately'
+            })
