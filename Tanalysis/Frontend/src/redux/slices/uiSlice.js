@@ -27,9 +27,6 @@ const uiSlice = createSlice({
         ...action.payload
       };
       state.notifications.push(notification);
-      setTimeout(() => {
-        state.notifications = state.notifications.filter(n => n.id !== notification.id);
-      }, 3000);
     },
     removeNotification: (state, action) => {
       state.notifications = state.notifications.filter(n => n.id !== action.payload);

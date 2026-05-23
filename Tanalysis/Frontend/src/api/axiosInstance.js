@@ -1,5 +1,4 @@
 import axios from 'axios';
-import { store } from '../redux/store';
 
 const axiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
@@ -12,9 +11,13 @@ const axiosInstance = axios.create({
 // Request interceptor: add JWT token
 axiosInstance.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+    try {
+      const token = localStorage.getItem('token');
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+    } catch (error) {
+      console.error('Failed to get token from localStorage:', error);
     }
     return config;
   },
@@ -26,8 +29,12 @@ axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
+      try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+      } catch (storageError) {
+        console.error('Failed to clear localStorage:', storageError);
+      }
       window.location.href = '/login';
     }
     return Promise.reject(error);

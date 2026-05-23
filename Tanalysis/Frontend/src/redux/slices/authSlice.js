@@ -1,8 +1,23 @@
 import { createSlice } from '@reduxjs/toolkit';
 
 const initialState = {
-  user: localStorage.getItem('user') ? JSON.parse(localStorage.getItem('user')) : null,
-  token: localStorage.getItem('token') || null,
+  user: (() => {
+    try {
+      const stored = localStorage.getItem('user');
+      return stored ? JSON.parse(stored) : null;
+    } catch (error) {
+      console.error('Failed to parse stored user:', error);
+      return null;
+    }
+  })(),
+  token: (() => {
+    try {
+      return localStorage.getItem('token') || null;
+    } catch (error) {
+      console.error('Failed to get token from localStorage:', error);
+      return null;
+    }
+  })(),
   loading: false,
   error: null
 };
