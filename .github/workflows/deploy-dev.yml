@@ -1,0 +1,91 @@
+name: Deploy to Dev
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Use Node.js 18
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18.x
+
+      - name: Build Backend
+        run: |
+          cd Backend
+          npm install
+
+      - name: Build Frontend
+        run: |
+          cd Frontend
+          npm install
+          npm run build
+
+      - name: Deploy to Dev EC2
+        env:
+          SSH_KEY: ${{ secrets.AWS_DEV_SSH_KEY }}
+          DEV_HOST: ${{ secrets.AWS_DEV_HOST }}
+          DEV_USER: ${{ secrets.AWS_DEV_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $DEV_HOST >> ~/.ssh/known_hosts 2>/dev/null
+
+          ssh -i ~/.ssh/id_rsa $DEV_USER@$DEV_HOST "pm2 stop tradequt-backend tradequt-frontend || true"
+          scp -i ~/.ssh/id_rsa -r Backend/src $DEV_USER@$DEV_HOST:/app/backend/
+          scp -i ~/.ssh/id_rsa Backend/package.json $DEV_USER@$DEV_HOST:/app/backend/
+          scp -i ~/.ssh/id_rsa -r Frontend/dist/* $DEV_USER@$DEV_HOST:/app/frontend/dist/
+          ssh -i ~/.ssh/id_rsa $DEV_USER@$DEV_HOST "cd /app/backend && npm install && pm2 start src/Server.js --name tradequt-backend"
+
+          sleep 5
+          curl -f http://$DEV_HOST:5000/api/health || exit 1
+
+      - name: Run Dev Migrations
+        env:
+          DEV_DB_CONNECTION: ${{ secrets.DEV_DB_CONNECTION }}
+          SSH_KEY: ${{ secrets.AWS_DEV_SSH_KEY }}
+          DEV_HOST: ${{ secrets.AWS_DEV_HOST }}
+          DEV_USER: ${{ secrets.AWS_DEV_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H $DEV_HOST >> ~/.ssh/known_hosts 2>/dev/null
+
+          scp -i ~/.ssh/id_rsa Backend/scripts/run-migrations.js $DEV_USER@$DEV_HOST:/app/backend/scripts/
+          ssh -i ~/.ssh/id_rsa $DEV_USER@$DEV_HOST "cd /app/backend && node scripts/run-migrations.js"
+
+      - name: Notify on Success
+        if: success()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: 'success',
+              description: '✅ Dev deployment successful',
+              context: 'deploy/dev'
+            })
+
+      - name: Notify on Failure
+        if: failure()
+        uses: actions/github-script@v6
+        with:
+          script: |
+            github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: 'failure',
+              description: '❌ Dev deployment failed',
+              context: 'deploy/dev'
+            })
