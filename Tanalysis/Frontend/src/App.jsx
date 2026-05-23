@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import { useSelector } from 'react-redux';
 import LoginPage from './pages/LoginPage';
 import Dashboard from './pages/Dashboard';
+import TradeEntry from './pages/TradeEntry';
 import './App.css';
 
 function ProtectedRoute({ children }) {
@@ -22,6 +23,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/trades" element={<ProtectedRoute><TradeEntry /></ProtectedRoute>} />
         <Route path="/" element={<Navigate to="/dashboard" />} />
       </Routes>
     </Router>
